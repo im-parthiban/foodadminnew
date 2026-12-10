@@ -1,45 +1,67 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { assets } from '../../assets/assets'
-import axios from 'axios'
 import { addFood } from '../../services/foodService'
 import { toast } from 'react-toastify'
 
+const emptyForm = {
+    name: "",
+    description: "",
+    price: "",
+    category: "Biryani"
+};
+
 const AddFood = () => {
 
-    const [image, setImage] = useState(false)
+    const [image, setImage] = useState(null)
+    const [preview, setPreview] = useState(null)
+    const [saving, setSaving] = useState(false)
+    const [data, setData] = useState(emptyForm);
+    const fileInputRef = useRef(null)
 
-    const [data, setData] = useState({
-        name : "",
-        description : "",
-        price : "",
-        category : "Biryani"
-    });
+    // Create the preview once per selected image, and clean it up afterwards
+    useEffect(() => {
+        if (!image) {
+            setPreview(null)
+            return
+        }
+        const url = URL.createObjectURL(image)
+        setPreview(url)
+        return () => URL.revokeObjectURL(url)
+    }, [image])
 
     const onChangeHandler = (event) => {
-        const name = event.target.name;
-        const value = event.target.value;
-        setData(data => ({...data, [name] : value}))
- 
+        const { name, value } = event.target;
+        setData(prev => ({ ...prev, [name]: value }))
     }
 
     const onSubmitHandler = async (event) => {
         event.preventDefault();
-        if(!image){
+
+        if (!image) {
             toast.error("Please select an image!");
             return;
         }
 
+        const price = Number(data.price);
+        if (data.price === "" || Number.isNaN(price) || price < 0) {
+            toast.error("Please enter a valid price.");
+            return;
+        }
+
+        setSaving(true);
         try {
-            await addFood(data, image);
+            await addFood({ ...data, price }, image);
             toast.success("Food added successfully.");
-            setData({ name: "", description: "", price: "", category: "Biryani" })
+            setData(emptyForm)
             setImage(null);
+            if (fileInputRef.current) fileInputRef.current.value = "";
         }
         catch (error) {
             toast.error('Error adding food.');
         }
-
-        
+        finally {
+            setSaving(false);
+        }
     }
 
     return (
@@ -50,17 +72,25 @@ const AddFood = () => {
                         <h2 className="mb-4">Add Food</h2>
                         <form onSubmit={onSubmitHandler}>
                             <div className="mb-3">
-                                <label htmlFor="image" className="form-label">
-                                    <img src={image ? URL.createObjectURL(image) : assets.upload} alt="" width={98}/>
+                                <label htmlFor="image" className="form-label" style={{ cursor: 'pointer' }}>
+                                    <img src={preview || assets.upload} alt="Upload" width={98}/>
                                 </label>
-                                <input type="file" className="form-control" id="image" hidden onChange={(e) => setImage(e.target.files[0])}/>
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    className="form-control"
+                                    id="image"
+                                    hidden
+                                    ref={fileInputRef}
+                                    onChange={(e) => setImage(e.target.files[0] || null)}
+                                />
                             </div>
 
                             <div className="mb-3">
                                 <label htmlFor="name" className="form-label">Name</label>
                                 <input type="text" className="form-control" id="name" required name='name' onChange={onChangeHandler} value={data.name}/>
                             </div>
-                            
+
                             <div className="mb-3">
                                 <label htmlFor="description" className="form-label">Description</label>
                                 <textarea className="form-control" id="description" rows="5" name='description' required onChange={onChangeHandler} value={data.description}></textarea>
@@ -81,11 +111,12 @@ const AddFood = () => {
 
                             <div className="mb-3">
                                 <label htmlFor="price" className="form-label">Price</label>
-                                <input type="number" name='price' id='price' placeholder='&#8377;200' className='form-control' onChange={onChangeHandler} value={data.price}/>
+                                <input type="number" name='price' id='price' placeholder='&#8377;200' className='form-control' min="0" step="any" required onChange={onChangeHandler} value={data.price}/>
                             </div>
 
-
-                            <button type="submit" className="btn btn-primary">Save</button>
+                            <button type="submit" className="btn btn-primary" disabled={saving}>
+                                {saving ? 'Saving...' : 'Save'}
+                            </button>
                         </form>
                     </div>
                 </div>
@@ -95,4 +126,3 @@ const AddFood = () => {
 }
 
 export default AddFood
-
